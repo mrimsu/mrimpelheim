@@ -1,0 +1,74 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"net"
+)
+
+const (
+	MrimMagic      = 0xdeadbeef
+	MrimHeaderSize = 44
+)
+
+var (
+	MrimEndian = binary.LittleEndian
+)
+
+type MrimHeader struct {
+	Magic    uint32
+	Ver      uint32
+	Order    uint32
+	Cmd      uint32
+	Size     uint32
+	Addr     net.IP
+	Port     uint32
+	Reversed [16]byte
+}
+
+func vaildateHeaderBuffer(buf []byte, available int) error {
+	if available < 0 {
+		return fmt.Errorf("negative available bytes: %d", available)
+	}
+	if available > len(buf) {
+		return fmt.Errorf("available (%d) excceds buffer len (%d)", available, len(buf))
+	}
+	if available < MrimHeaderSize {
+		return fmt.Errorf(
+			"not enough bytes for header: got %d, want at least %d",
+			available, MrimHeaderSize,
+		)
+	}
+	return nil
+}
+
+func IsMrimPacket(buf []byte, available int) (bool, error) {
+	if err := vaildateHeaderBuffer(buf, available); err != nil {
+		return false, err
+	}
+	// 0..3 is a magic header
+	return MrimEndian.Uint32(buf[0:4]) == MrimMagic, nil
+}
+
+func DecodeMrimHeader(buf []byte, available int, out *MrimHeader) (int, error) {
+	if out == nil {
+		return 0, fmt.Errorf("out header not provided")
+	}
+	if err := vaildateHeaderBuffer(buf, available); err != nil {
+		return 0, err
+	}
+
+	out.Magic = MrimEndian.Uint32(buf[0:4])
+	out.Ver = MrimEndian.Uint32(buf[4:8])
+	out.Order = MrimEndian.Uint32(buf[8:12])
+	out.Cmd = MrimEndian.Uint32(buf[12:16])
+	out.Size = MrimEndian.Uint32(buf[16:20])
+
+	// everything is in little endian, but IPv4 address
+	out.Addr = net.IPv4(buf[20], buf[21], buf[22], buf[23])
+
+	out.Port = MrimEndian.Uint32(buf[24:28])
+	copy(out.Reversed[:], buf[28:44])
+
+	return MrimHeaderSize, nil
+}
