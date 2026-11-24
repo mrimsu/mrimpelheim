@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"log"
-	"time"
 )
 
 const (
@@ -19,29 +18,27 @@ func execute(head MrimHeader, data []byte, session *Session) error {
 	case MrimC2SHello:
 		return c2sHello(head, session)
 	case MrimC2SPing:
-		return session.Ping()
+		return session.TriggerPing()
 	default:
 		return fmt.Errorf("unsupported command 0x%x", head.Cmd)
 	}
 }
 
 func c2sHello(head MrimHeader, session *Session) error {
-	if err := session.Hello(); err != nil {
+	if err := session.CheckHello(); err != nil {
 		return err
 	}
 
-	ack := make([]byte, MrimHeaderSize)
-	head = head.MakeReply(MrimS2CHelloAck, 4, false)
-	if _, err := EncodeMrimHeader(head, &ack, len(ack)); err != nil {
+	head = head.CloneForResponse(MrimS2CHelloAck, 4, false)
+	data := make([]byte, 4)
+	interval := session.Interval()
+	MrimEndian.PutUint32(data, uint32(interval))
+
+	if err := session.SendResponse(head, data); err != nil {
 		return err
 	}
-
-	interval := session.Interval / time.Second // 1 = second
-	ack = MrimEndian.AppendUint32(ack, uint32(interval))
-
-	if _, err := session.Conn.Write(ack); err != nil {
+	if err := session.CompleteHello(); err != nil {
 		return err
 	}
-
 	return nil
 }

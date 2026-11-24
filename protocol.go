@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math/rand"
 	"net"
 )
@@ -43,14 +44,6 @@ func vaildateHeaderBuffer(buf []byte, available int) error {
 		)
 	}
 	return nil
-}
-
-func IsMrimPacket(buf []byte, available int) (bool, error) {
-	if err := vaildateHeaderBuffer(buf, available); err != nil {
-		return false, err
-	}
-	// 0..3 is a magic header
-	return MrimEndian.Uint32(buf[0:4]) == MrimMagic, nil
 }
 
 func DecodeMrimHeader(buf []byte, available int, out *MrimHeader) (int, error) {
@@ -105,7 +98,7 @@ func EncodeMrimHeader(head MrimHeader, out *[]byte, available int) (int, error) 
 	return MrimHeaderSize, nil
 }
 
-func (h MrimHeader) MakeReply(cmd MrimCommand, size uint32, randomize bool) MrimHeader {
+func (h MrimHeader) CloneForResponse(cmd MrimCommand, size uint32, randomize bool) MrimHeader {
 	h.Addr = nil
 	h.Port = 0
 
@@ -117,4 +110,29 @@ func (h MrimHeader) MakeReply(cmd MrimCommand, size uint32, randomize bool) Mrim
 	}
 
 	return h
+}
+
+func ReadMrimPacket(r io.Reader, limit uint32) (MrimHeader, []byte, error) {
+	var head MrimHeader
+	var buf [MrimHeaderSize]byte
+	if _, err := io.ReadFull(r, buf[:]); err != nil {
+		return head, nil, err
+	}
+	if _, err := DecodeMrimHeader(buf[:], len(buf), &head); err != nil {
+		return head, nil, fmt.Errorf("decode error: %w", err)
+	}
+	if head.Magic != MrimMagic {
+		return head, nil, fmt.Errorf("invalid magic: 0x%08x", head.Magic)
+	}
+	if head.Size > limit {
+		return head, nil, fmt.Errorf("payload too large: got %d, limit %d", head.Size, limit)
+	}
+	data := make([]byte, head.Size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+		return head, nil, fmt.Errorf("read error: %w", err)
+	}
+	return head, data, nil
 }
