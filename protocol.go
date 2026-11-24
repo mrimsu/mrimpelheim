@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"math/rand"
 	"net"
 )
 
@@ -15,11 +16,13 @@ var (
 	MrimEndian = binary.LittleEndian
 )
 
+type MrimCommand uint32
+
 type MrimHeader struct {
 	Magic    uint32
 	Ver      uint32
-	Order    uint32
-	Cmd      uint32
+	Seq      uint32
+	Cmd      MrimCommand
 	Size     uint32
 	Addr     net.IP
 	Port     uint32
@@ -60,8 +63,8 @@ func DecodeMrimHeader(buf []byte, available int, out *MrimHeader) (int, error) {
 
 	out.Magic = MrimEndian.Uint32(buf[0:4])
 	out.Ver = MrimEndian.Uint32(buf[4:8])
-	out.Order = MrimEndian.Uint32(buf[8:12])
-	out.Cmd = MrimEndian.Uint32(buf[12:16])
+	out.Seq = MrimEndian.Uint32(buf[8:12])
+	out.Cmd = MrimCommand(MrimEndian.Uint32(buf[12:16]))
 	out.Size = MrimEndian.Uint32(buf[16:20])
 
 	// everything is in little endian, but IPv4 address
@@ -85,8 +88,8 @@ func EncodeMrimHeader(head MrimHeader, out *[]byte, available int) (int, error) 
 
 	MrimEndian.PutUint32(buf[0:4], head.Magic)
 	MrimEndian.PutUint32(buf[4:8], head.Ver)
-	MrimEndian.PutUint32(buf[8:12], head.Order)
-	MrimEndian.PutUint32(buf[12:16], head.Cmd)
+	MrimEndian.PutUint32(buf[8:12], head.Seq)
+	MrimEndian.PutUint32(buf[12:16], uint32(head.Cmd))
 	MrimEndian.PutUint32(buf[16:20], head.Size)
 
 	ip4 := head.Addr.To4()
@@ -100,4 +103,18 @@ func EncodeMrimHeader(head MrimHeader, out *[]byte, available int) (int, error) 
 	copy(buf[28:44], head.Reversed[:])
 
 	return MrimHeaderSize, nil
+}
+
+func (h MrimHeader) MakeReply(cmd MrimCommand, size uint32, randomize bool) MrimHeader {
+	h.Addr = nil
+	h.Port = 0
+
+	h.Cmd = cmd
+	h.Size = size
+
+	if randomize {
+		h.Seq = rand.Uint32()
+	}
+
+	return h
 }
