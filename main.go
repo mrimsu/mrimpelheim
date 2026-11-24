@@ -78,9 +78,15 @@ func handle(conn net.Conn) {
 			log.Printf("Connection (%v) sent incompleted packet: got %d, want at least %d", conn, n, read+int(head.Size))
 			break
 		}
+		if MrimHeaderSize+head.Size > BufferSize {
+			log.Printf("Connection (%v) sent too large packet: virtually got %d, want less than %d", conn, MrimHeaderSize+head.Size, BufferSize)
+			break
+		}
 
-		// TODO: implement the command processor
-		log.Printf("head.Cmd: 0x%x", head.Cmd)
-		log.Printf("head.Order: 0x%x", head.Order)
+		go func() {
+			if err := execute(head, buf[MrimHeaderSize:MrimHeaderSize+head.Size], conn); err != nil {
+				log.Printf("Failed to execute command from connection (%v): %s", conn, err.Error())
+			}
+		}()
 	}
 }

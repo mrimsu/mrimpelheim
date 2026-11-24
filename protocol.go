@@ -72,3 +72,32 @@ func DecodeMrimHeader(buf []byte, available int, out *MrimHeader) (int, error) {
 
 	return MrimHeaderSize, nil
 }
+
+func EncodeMrimHeader(head MrimHeader, out *[]byte, available int) (int, error) {
+	if out == nil {
+		return 0, fmt.Errorf("out buffer not provided")
+	}
+
+	buf := *out
+	if err := vaildateHeaderBuffer(buf, available); err != nil {
+		return 0, err
+	}
+
+	MrimEndian.PutUint32(buf[0:4], head.Magic)
+	MrimEndian.PutUint32(buf[4:8], head.Ver)
+	MrimEndian.PutUint32(buf[8:12], head.Order)
+	MrimEndian.PutUint32(buf[12:16], head.Cmd)
+	MrimEndian.PutUint32(buf[16:20], head.Size)
+
+	ip4 := head.Addr.To4()
+	if ip4 == nil {
+		clear(buf[20:24])
+	} else {
+		copy(buf[20:24], ip4)
+	}
+
+	MrimEndian.PutUint32(buf[24:28], head.Port)
+	copy(buf[28:44], head.Reversed[:])
+
+	return MrimHeaderSize, nil
+}
