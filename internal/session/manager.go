@@ -5,28 +5,30 @@ import (
 	"fmt"
 	"net"
 	"sync"
+
+	"github.com/mrimsu/mrimpelheim/internal/config"
 )
 
 var (
 	ErrSessionNotFound = errors.New("session not found")
 )
 
-type SessionManager struct {
+type Manager struct {
 	mu       sync.Mutex
 	seq      int
-	interval int
+	cfg      config.Config
 	sessions map[int]*Session
 }
 
-func NewSessionManager(interval int) *SessionManager {
-	return &SessionManager{sessions: make(map[int]*Session), interval: interval}
+func NewManager(cfg config.Config) *Manager {
+	return &Manager{sessions: make(map[int]*Session), cfg: cfg}
 }
 
-func (m *SessionManager) Interval() int {
-	return m.interval
+func (m *Manager) Interval() int {
+	return m.cfg.PingInterval
 }
 
-func (m *SessionManager) Create(conn net.Conn) *Session {
+func (m *Manager) Create(conn net.Conn) *Session {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -37,7 +39,7 @@ func (m *SessionManager) Create(conn net.Conn) *Session {
 	return sess
 }
 
-func (m *SessionManager) Remove(sess *Session) error {
+func (m *Manager) Remove(sess *Session) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -50,7 +52,7 @@ func (m *SessionManager) Remove(sess *Session) error {
 	return nil
 }
 
-func (m *SessionManager) Snapshot() []*Session {
+func (m *Manager) Snapshot() []*Session {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

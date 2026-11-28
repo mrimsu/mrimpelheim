@@ -24,12 +24,13 @@ var (
 
 type Session struct {
 	Conn    net.Conn
+	AccID   int
 	id      int
 	hello   bool
-	manager *SessionManager
+	manager *Manager
 }
 
-func NewSession(id int, conn net.Conn, manager *SessionManager) *Session {
+func NewSession(id int, conn net.Conn, manager *Manager) *Session {
 	return &Session{id: id, Conn: conn, manager: manager}
 }
 
@@ -79,8 +80,12 @@ func (s *Session) Send(head mrim.Header, data []byte) error {
 		return fmt.Errorf("%w: %w", ErrSendFailed, err)
 	}
 	copy(buf[mrim.HeaderSize:mrim.HeaderSize+head.Size], data[0:head.Size])
-	if _, err := s.Conn.Write(buf); err != nil {
+	n, err := s.Conn.Write(buf)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSendFailed, err)
+	}
+	if n != len(buf) {
+		return fmt.Errorf("%w: short write: wrote %d of %d bytes", ErrSendFailed, n, len(buf))
 	}
 	return nil
 }

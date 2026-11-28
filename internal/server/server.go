@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mrimsu/mrimpelheim/internal/command"
+	"github.com/mrimsu/mrimpelheim/internal/config"
 	"github.com/mrimsu/mrimpelheim/internal/session"
 	"github.com/mrimsu/mrimpelheim/pkg/mrim"
 )
@@ -19,40 +20,43 @@ import (
 var ErrListenFailed = errors.New("failed to listen")
 
 const (
-	Port               = ":2041"
 	BufferSize         = 1024
 	initialReadTimeout = 30 * time.Second
 )
 
 type Server struct {
 	listener net.Listener
-	manager  *session.SessionManager
+	manager  *session.Manager
 	executor *command.Executor
+
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	stopping   chan struct{}
 	acceptDone chan struct{}
 	handlers   sync.WaitGroup
 }
 
-func NewServer() (*Server, error) {
-	executor := command.NewExecutor()
-	manager := session.NewSessionManager(10) // ping interval
-
-	listener, err := net.Listen("tcp", Port)
+func NewServer(cfg config.Config, executor *command.Executor, manager *session.Manager) (*Server, error) {
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
-		return nil, fmt.Errorf("%w %s: %w", ErrListenFailed, Port, err)
+		return nil, fmt.Errorf("%w %s: %w", ErrListenFailed, cfg.ListenAddr, err)
 	}
+
+	ctx, cancel := context.WithCancel(context.Background())
 
 	return &Server{
 		listener:   listener,
 		manager:    manager,
 		executor:   executor,
+		ctx:        ctx,
+		cancel:     cancel,
 		stopping:   make(chan struct{}),
 		acceptDone: make(chan struct{}),
 	}, nil
 }
 
-// Accept incoming connections. Must be run only once.
+// Call Serve exactly once for each Server.
 func (s *Server) Serve() {
 	defer close(s.acceptDone)
 
@@ -83,7 +87,9 @@ func (s *Server) handle(sess *session.Session) {
 	log.Printf("Handling session %d", sess.ID())
 
 	defer func() {
-		sess.Close()
+		if err := sess.Close(); err != nil {
+			log.Printf("Failed to close session %d: %v", sess.ID(), err)
+		}
 		log.Printf("Handled session %d", sess.ID())
 	}()
 
@@ -106,7 +112,7 @@ func (s *Server) handle(sess *session.Session) {
 			log.Printf("Failed to read packet (session: %d): %v", sess.ID(), err)
 			return
 		}
-		if err := s.executor.Execute(head, data, sess); err != nil {
+		if err := s.executor.Execute(s.ctx, head, data, sess); err != nil {
 			log.Printf("Failed to execute command (session: %d): %v", sess.ID(), err)
 
 			if errors.Is(err, session.ErrRefreshFailed) ||
@@ -148,9 +154,9 @@ func (s *Server) isStopping() bool {
 	}
 }
 
-// Stop the accept loop and close all sessions.
-// Must be run only once.
+// Call Shutdown exactly once for each Server.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.cancel()
 	close(s.stopping)
 
 	listenerErr := s.listener.Close()

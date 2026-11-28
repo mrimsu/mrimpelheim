@@ -2,35 +2,48 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/mrimsu/mrimpelheim/internal/server"
 )
 
 const (
-	version         = "0.1"
-	shutdownTimeout = 10 * time.Second
+	version           = "0.1"
+	shutdownTimeout   = 10 * time.Second
+	defaultConfigName = "/usr/local/etc/mrimpelheim/config.toml"
 )
 
 func main() {
+	configName := flag.String(
+		"config",
+		defaultConfigName,
+		"path to config file",
+	)
+	flag.Parse()
+
 	log.Printf("mrimpelheim %s", version)
 
-	if err := run(); err != nil {
+	if err := run(*configName); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run() error {
+func run(configName string) error {
+	m, err := newMrimpelheim(configName)
+	if err != nil {
+		return err
+	}
+	defer m.DBClose()
+
 	signals, stop := signal.NotifyContext(
 		context.Background(), os.Interrupt, syscall.SIGTERM,
 	)
 	defer stop()
 
-	srv, err := server.NewServer()
+	srv, err := m.NewServer()
 	if err != nil {
 		return err
 	}

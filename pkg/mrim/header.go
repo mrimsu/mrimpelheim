@@ -2,7 +2,6 @@ package mrim
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"net"
 )
@@ -21,13 +20,6 @@ type Header struct {
 const (
 	HeaderMagic = 0xdeadbeef
 	HeaderSize  = 0x2c
-)
-
-var (
-	ErrOutNil         = errors.New("out is nil")
-	ErrOffNegative    = errors.New("off is negative")
-	ErrNotEnoughBytes = errors.New("not enough bytes")
-	ErrInvalidMagic   = errors.New("invalid magic")
 )
 
 func DecodeHeader(buf []byte, off int, out *Header) error {
@@ -76,11 +68,11 @@ func EncodeHeader(head Header, off int, out *[]byte) error {
 	binary.LittleEndian.PutUint32(buf[4:8], head.Ver)
 	binary.LittleEndian.PutUint32(buf[8:12], head.Seq)
 	binary.LittleEndian.PutUint32(buf[12:16], uint32(head.Cmd))
-	binary.LittleEndian.PutUint32(buf[6:20], head.Size)
+	binary.LittleEndian.PutUint32(buf[16:20], head.Size)
 	binary.LittleEndian.PutUint32(buf[24:28], head.Port)
 
 	ip4 := head.Addr.To4()
-	if ip4 != nil {
+	if ip4 == nil {
 		clear(buf[20:24])
 	} else {
 		copy(buf[20:24], ip4)

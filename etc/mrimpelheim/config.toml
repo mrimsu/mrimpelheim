@@ -1,0 +1,5 @@
+listen_addr = ":2041"
+ping_interval = 10
+
+# required
+database_url = "mrimpelheim:mrimpelheim@tcp(localhost:3306)/mrimpelheim?charset=utf8mb4"

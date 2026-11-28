@@ -1,13 +1,16 @@
 package command
 
 import (
+	"context"
 	"encoding/binary"
 
 	"github.com/mrimsu/mrimpelheim/internal/session"
 	"github.com/mrimsu/mrimpelheim/pkg/mrim"
 )
 
-func c2sHelloCmd(head mrim.Header, _ []byte, sess *session.Session) error {
+type c2sHello struct{}
+
+func (*c2sHello) Run(ctx context.Context, head mrim.Header, _ []byte, sess *session.Session) error {
 	if err := sess.AssertHello(); err != nil {
 		return err
 	}
